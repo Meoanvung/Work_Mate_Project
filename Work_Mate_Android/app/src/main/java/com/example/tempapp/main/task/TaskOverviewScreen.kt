@@ -117,60 +117,69 @@ private val taskItems = listOf(
 @Composable
 fun TaskOverviewScreen() {
     var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
-    val visibleTasks = taskItems.filter { task ->
-        when (selectedFilter) {
-            TaskFilter.All -> true
-            TaskFilter.InProgress -> task.stage == TaskStage.InProgress
-            TaskFilter.Finish -> task.stage == TaskStage.Done
-        }
-    }
+    var showBurnoutStatsScreen by rememberSaveable { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Purple25)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 94.dp)
-        ) {
-            TaskHero()
-            TaskSummaryCard(
-                toDoCount = 5,
-                inProgressCount = 2,
-                doneCount = 1,
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .offset(y = (-82).dp)
-            )
-            BurnoutStatsCard(
-                isFinishState = selectedFilter == TaskFilter.Finish,
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .offset(y = (-66).dp)
-            )
-            TaskFilters(
-                selectedFilter = selectedFilter,
-                onFilterSelected = { selectedFilter = it },
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .offset(y = (-50).dp)
-            )
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .offset(y = (-34).dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                visibleTasks.forEach { task -> TaskCard(task) }
+    if (showBurnoutStatsScreen) {
+        BurnoutStatsScreen(
+            onBackClick = { showBurnoutStatsScreen = false }
+        )
+    } else {
+        val visibleTasks = taskItems.filter { task ->
+            when (selectedFilter) {
+                TaskFilter.All -> true
+                TaskFilter.InProgress -> task.stage == TaskStage.InProgress
+                TaskFilter.Finish -> task.stage == TaskStage.Done
             }
         }
-        CreateTaskButton(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            onClick = {}
-        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Purple25)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 94.dp)
+            ) {
+                TaskHero()
+                TaskSummaryCard(
+                    toDoCount = 5,
+                    inProgressCount = 2,
+                    doneCount = 1,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-82).dp)
+                )
+                BurnoutStatsCard(
+                    isFinishState = selectedFilter == TaskFilter.Finish,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-66).dp)
+                        .clickable { showBurnoutStatsScreen = true }
+                )
+                TaskFilters(
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = { selectedFilter = it },
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-50).dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-34).dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    visibleTasks.forEach { task -> TaskCard(task) }
+                }
+            }
+            CreateTaskButton(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onClick = {}
+            )
+        }
     }
 }
 
