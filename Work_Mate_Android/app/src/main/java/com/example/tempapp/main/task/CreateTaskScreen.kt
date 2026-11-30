@@ -110,7 +110,7 @@ private val difficultyOptions = listOf(
 @Composable
 fun CreateTaskScreen(
     onBackClick: () -> Unit,
-    onCreateTask: () -> Unit
+    onSubmitDraft: (CreateTaskDraft) -> Unit
 ) {
     val context = LocalContext.current
     var title by rememberSaveable { mutableStateOf("") }
@@ -248,7 +248,16 @@ fun CreateTaskScreen(
                 if (title.isBlank()) {
                     titleError = true
                 } else {
-                    onCreateTask()
+                    onSubmitDraft(
+                        CreateTaskDraft(
+                            title = title.trim(),
+                            description = description.trim(),
+                            assignee = assignee,
+                            priority = priority,
+                            difficulty = difficulty,
+                            attachmentUris = attachmentUris
+                        )
+                    )
                 }
             }
         )

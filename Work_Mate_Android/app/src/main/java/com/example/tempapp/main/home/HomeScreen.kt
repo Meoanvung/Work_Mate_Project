@@ -33,6 +33,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,8 +60,15 @@ import com.example.tempapp.main.attendant.SelfiePreviewScreen
 import com.example.tempapp.main.navigation.MainBottomNavigation
 import com.example.tempapp.main.navigation.MainDestination
 import com.example.tempapp.main.profile.ProfileActivity
+import com.example.tempapp.main.task.CreateTaskDraft
 import com.example.tempapp.main.task.CreateTaskScreen
+import com.example.tempapp.main.task.TaskComment
+import com.example.tempapp.main.task.TaskDetailScreen
+import com.example.tempapp.main.task.TaskFilter
+import com.example.tempapp.main.task.TaskItem
 import com.example.tempapp.main.task.TaskOverviewScreen
+import com.example.tempapp.main.task.TaskStage
+import com.example.tempapp.main.task.seedTaskItems
 import com.example.tempapp.ui.theme.Gray200
 import com.example.tempapp.ui.theme.Gray400
 import com.example.tempapp.ui.theme.Gray500
@@ -82,7 +90,8 @@ private enum class AttendancePage {
 
 private enum class TaskPage {
     Overview,
-    Create
+    Create,
+    Detail
 }
 
 @Composable
@@ -105,9 +114,21 @@ fun HomeScreen(
     var showHistoryExportSuccess by rememberSaveable { mutableStateOf(false) }
     var attendancePage by rememberSaveable { mutableStateOf(AttendancePage.Overview) }
     var taskPage by rememberSaveable { mutableStateOf(TaskPage.Overview) }
+    var tasks by remember { mutableStateOf(seedTaskItems) }
+    var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
+    var selectedTaskFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
+    var pendingTaskDraft by remember { mutableStateOf<CreateTaskDraft?>(null) }
+    var showTaskCreateConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showTaskCreateSuccess by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess) {
-        if (showClockOutSuccess) {
+    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess) {
+        if (showTaskCreateSuccess) {
+            showTaskCreateSuccess = false
+            taskPage = TaskPage.Overview
+        } else if (showTaskCreateConfirmation) {
+            showTaskCreateConfirmation = false
+            pendingTaskDraft = null
+        } else if (showClockOutSuccess) {
             showClockOutSuccess = false
         } else if (showClockOutConfirmation) {
             showClockOutConfirmation = false
@@ -115,6 +136,9 @@ fun HomeScreen(
             showHistoryExportSuccess = false
         } else if (showClockInSuccess) {
             showClockInSuccess = false
+        } else if (selectedDestination == MainDestination.Task && taskPage == TaskPage.Detail) {
+            selectedTask = null
+            taskPage = TaskPage.Overview
         } else if (selectedDestination == MainDestination.Task && taskPage == TaskPage.Create) {
             taskPage = TaskPage.Overview
         } else if (selectedDestination == MainDestination.Calendar) {
@@ -141,7 +165,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess) Modifier.blur(7.dp) else Modifier)
+                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess) Modifier.blur(7.dp) else Modifier)
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedDestination) {
@@ -186,13 +210,45 @@ fun HomeScreen(
 
                     MainDestination.Task -> when (taskPage) {
                         TaskPage.Overview -> TaskOverviewScreen(
-                            onCreateTask = { taskPage = TaskPage.Create }
+                            tasks = tasks,
+                            selectedFilter = selectedTaskFilter,
+                            onFilterSelected = { selectedTaskFilter = it },
+                            onCreateTask = { taskPage = TaskPage.Create },
+                            onTaskClick = { task ->
+                                selectedTask = task
+                                taskPage = TaskPage.Detail
+                            }
                         )
 
                         TaskPage.Create -> CreateTaskScreen(
                             onBackClick = { taskPage = TaskPage.Overview },
-                            onCreateTask = { taskPage = TaskPage.Overview }
+                            onSubmitDraft = { draft ->
+                                pendingTaskDraft = draft
+                                showTaskCreateConfirmation = true
+                            }
                         )
+
+                        TaskPage.Detail -> selectedTask?.let { task ->
+                            TaskDetailScreen(
+                                task = task,
+                                onBackClick = {
+                                    selectedTask = null
+                                    taskPage = TaskPage.Overview
+                                },
+                                onAddComment = { comment ->
+                                    val updatedTask = task.copy(
+                                        comments = task.commentItems.size + 1,
+                                        commentItems = task.commentItems + comment
+                                    )
+                                    tasks = tasks.map { item ->
+                                        if (item === task) updatedTask else item
+                                    }
+                                    selectedTask = updatedTask
+                                }
+                            )
+                        } ?: run {
+                            taskPage = TaskPage.Overview
+                        }
                     }
 
                     MainDestination.Home -> HomeContent(
@@ -211,6 +267,7 @@ fun HomeScreen(
                     onDestinationSelected = { destination ->
                         attendancePage = AttendancePage.Overview
                         taskPage = TaskPage.Overview
+                        selectedTask = null
                         selectedDestination = destination
                     }
                 )
@@ -218,6 +275,46 @@ fun HomeScreen(
         }
 
         when {
+            showTaskCreateSuccess -> TaskCreatedSuccessBottomSheet(
+                onDismiss = {
+                    showTaskCreateSuccess = false
+                    taskPage = TaskPage.Overview
+                },
+                onViewTaskManagement = {
+                    showTaskCreateSuccess = false
+                    taskPage = TaskPage.Overview
+                    selectedTaskFilter = TaskFilter.ToDo
+                }
+            )
+
+            showTaskCreateConfirmation -> CreateTaskConfirmationBottomSheet(
+                onDismiss = {
+                    showTaskCreateConfirmation = false
+                    pendingTaskDraft = null
+                },
+                onConfirm = {
+                    pendingTaskDraft?.let { draft ->
+                        tasks = listOf(
+                            TaskItem(
+                                title = draft.title,
+                                stage = TaskStage.ToDo,
+                                priority = draft.priority.ifBlank { "Medium" },
+                                deadline = "No due date",
+                                comments = 0,
+                                participantLabels = emptyList(),
+                                description = draft.description,
+                                assignee = draft.assignee,
+                                difficulty = draft.difficulty,
+                                attachmentUris = draft.attachmentUris
+                            )
+                        ) + tasks
+                    }
+                    pendingTaskDraft = null
+                    showTaskCreateConfirmation = false
+                    showTaskCreateSuccess = true
+                }
+            )
+
             showClockOutSuccess -> ClockOutSuccessBottomSheet(
                 onDismiss = {
                     showClockOutSuccess = false
@@ -261,6 +358,113 @@ fun HomeScreen(
                 onDismiss = { showWelcome = false }
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateTaskConfirmationBottomSheet(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.check_list)
+            Spacer(Modifier.height(22.dp))
+            Text("Create New Task", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Double-check the task details before creating it. You can still make changes after reviewing this form.",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(26.dp))
+            HomeGradientButton(text = "Yes, Proceed Now", onClick = onConfirm, labelFontSize = 15.sp)
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(25.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Purple500),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Purple500)
+            ) {
+                Text("No, Let me check", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskCreatedSuccessBottomSheet(
+    onDismiss: () -> Unit,
+    onViewTaskManagement: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.done)
+            Spacer(Modifier.height(22.dp))
+            Text("Task Has Been Created!", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Your task has been created successfully. You can now manage it from your task list.",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(28.dp))
+            HomeGradientButton(
+                text = "View Task Management",
+                onClick = onViewTaskManagement,
+                labelFontSize = 15.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskSheetIconTile(iconRes: Int) {
+    Box(
+        modifier = Modifier
+            .size(80.dp)
+            .background(Brush.verticalGradient(listOf(Purple500, Purple600)), RoundedCornerShape(18.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(42.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)
+        )
     }
 }
 
