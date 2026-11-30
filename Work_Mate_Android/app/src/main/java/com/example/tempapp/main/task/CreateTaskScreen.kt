@@ -25,23 +25,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -73,9 +77,35 @@ import com.example.tempapp.ui.theme.Purple600
 private const val MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024L
 private const val MAX_ATTACHMENTS = 3
 
-private val assigneeOptions = listOf("John David", "Avery Morgan", "Lina Smith")
-private val priorityOptions = listOf("Low", "Medium", "High")
-private val difficultyOptions = listOf("Easy", "Medium", "Hard")
+private enum class TaskSelectorKind {
+    Assignee,
+    Priority,
+    Difficulty
+}
+
+private data class TaskSelectionOption(
+    val value: String
+)
+
+private val assigneeOptions = listOf(
+    TaskSelectionOption("Ivankov - Sr Front End Developer"),
+    TaskSelectionOption("Brahm - Mid Front End Developer"),
+    TaskSelectionOption("Alice - Sr Front End Developer"),
+    TaskSelectionOption("Jeane - Jr Front End Developer"),
+    TaskSelectionOption("Claudia - Jr Front End Developer")
+)
+private val priorityOptions = listOf(
+    TaskSelectionOption("Low"),
+    TaskSelectionOption("Medium"),
+    TaskSelectionOption("High")
+)
+private val difficultyOptions = listOf(
+    TaskSelectionOption("Very Easy (Less Than a Day)"),
+    TaskSelectionOption("Easy (A Day)"),
+    TaskSelectionOption("Moderate (3 Days)"),
+    TaskSelectionOption("Intermediate (5 Days)"),
+    TaskSelectionOption("Advanced (1 Week)")
+)
 
 @Composable
 fun CreateTaskScreen(
@@ -91,6 +121,7 @@ fun CreateTaskScreen(
     var attachmentUris by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var attachmentError by rememberSaveable { mutableStateOf<String?>(null) }
     var titleError by rememberSaveable { mutableStateOf(false) }
+    var activeSelector by rememberSaveable { mutableStateOf<TaskSelectorKind?>(null) }
 
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -128,7 +159,11 @@ fun CreateTaskScreen(
             .fillMaxSize()
             .background(Purple25)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (activeSelector != null) Modifier.blur(7.dp) else Modifier)
+        ) {
             CreateTaskTopBar(onBackClick)
             Column(
                 modifier = Modifier
@@ -184,8 +219,7 @@ fun CreateTaskScreen(
                         value = assignee,
                         placeholder = "Select Member",
                         icon = R.drawable.person,
-                        options = assigneeOptions,
-                        onSelected = { assignee = it }
+                        onClick = { activeSelector = TaskSelectorKind.Assignee }
                     )
                     Spacer(Modifier.height(15.dp))
                     TaskSelector(
@@ -193,8 +227,7 @@ fun CreateTaskScreen(
                         value = priority,
                         placeholder = "Select Priority",
                         icon = R.drawable.flag,
-                        options = priorityOptions,
-                        onSelected = { priority = it }
+                        onClick = { activeSelector = TaskSelectorKind.Priority }
                     )
                     Spacer(Modifier.height(15.dp))
                     TaskSelector(
@@ -202,14 +235,15 @@ fun CreateTaskScreen(
                         value = difficulty,
                         placeholder = "Select Difficulty",
                         icon = R.drawable.status,
-                        options = difficultyOptions,
-                        onSelected = { difficulty = it }
+                        onClick = { activeSelector = TaskSelectorKind.Difficulty }
                     )
                 }
             }
         }
         CreateTaskActionBar(
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .then(if (activeSelector != null) Modifier.blur(7.dp) else Modifier),
             onClick = {
                 if (title.isBlank()) {
                     titleError = true
@@ -218,8 +252,52 @@ fun CreateTaskScreen(
                 }
             }
         )
+
+        activeSelector?.let { selector ->
+            val configuration = when (selector) {
+                TaskSelectorKind.Assignee -> SelectorSheetConfiguration(
+                    title = "Assign To",
+                    subtitle = "Who will finish this task",
+                    options = assigneeOptions,
+                    selectedValue = assignee,
+                    onConfirm = { assignee = it }
+                )
+
+                TaskSelectorKind.Priority -> SelectorSheetConfiguration(
+                    title = "Priority",
+                    subtitle = "Select the priority",
+                    options = priorityOptions,
+                    selectedValue = priority,
+                    onConfirm = { priority = it }
+                )
+
+                TaskSelectorKind.Difficulty -> SelectorSheetConfiguration(
+                    title = "Difficulty",
+                    subtitle = "Select the difficulty",
+                    options = difficultyOptions,
+                    selectedValue = difficulty,
+                    onConfirm = { difficulty = it }
+                )
+            }
+            TaskSelectionBottomSheet(
+                configuration = configuration,
+                onDismiss = { activeSelector = null },
+                onConfirm = { value ->
+                    configuration.onConfirm(value)
+                    activeSelector = null
+                }
+            )
+        }
     }
 }
+
+private data class SelectorSheetConfiguration(
+    val title: String,
+    val subtitle: String,
+    val options: List<TaskSelectionOption>,
+    val selectedValue: String,
+    val onConfirm: (String) -> Unit
+)
 
 private val allowedAttachmentMimeTypes = arrayOf(
     "application/pdf",
@@ -480,52 +558,166 @@ private fun TaskSelector(
     value: String,
     placeholder: String,
     icon: Int,
-    options: List<String>,
-    onSelected: (String) -> Unit
+    onClick: () -> Unit
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     Text(label, color = Gray600, fontSize = 12.sp)
     Spacer(Modifier.height(6.dp))
-    Box {
-        Row(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .border(1.dp, Gray400, RoundedCornerShape(9.dp))
+            .background(Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.Image(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            colorFilter = ColorFilter.tint(Purple500)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = value.ifBlank { placeholder },
+            color = if (value.isBlank()) Gray600 else Gray900,
+            modifier = Modifier.weight(1f),
+            fontSize = 14.sp
+        )
+        Text("⌄", color = Purple500, fontSize = 22.sp)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TaskSelectionBottomSheet(
+    configuration: SelectorSheetConfiguration,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var draftSelection by remember(configuration.title, configuration.selectedValue) {
+        mutableStateOf(configuration.selectedValue)
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, Gray400, RoundedCornerShape(9.dp))
-                .background(Color.White)
-                .clickable { expanded = true }
-                .padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 28.dp, vertical = 34.dp)
+                .navigationBarsPadding()
         ) {
-            androidx.compose.foundation.Image(
-                painter = painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                colorFilter = ColorFilter.tint(Purple500)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = value.ifBlank { placeholder },
-                color = if (value.isBlank()) Gray600 else Gray900,
-                modifier = Modifier.weight(1f),
-                fontSize = 14.sp
-            )
-            Text("⌄", color = Purple500, fontSize = 22.sp)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.background(Color.White)
-        ) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option, color = Gray900, fontSize = 14.sp) },
-                    onClick = {
-                        onSelected(option)
-                        expanded = false
+            Text(configuration.title, color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(configuration.subtitle, color = Gray500, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                configuration.options.forEach { option ->
+                    TaskSelectionOptionRow(
+                        text = option.value,
+                        selected = draftSelection == option.value,
+                        onClick = { draftSelection = option.value }
+                    )
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Purple500),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Purple500
+                    )
+                ) {
+                    Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = { onConfirm(draftSelection) },
+                    enabled = draftSelection.isNotBlank(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Purple100,
+                        contentColor = Color.White,
+                        disabledContentColor = Color.White
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (draftSelection.isBlank()) {
+                                    Modifier.background(Purple100, RoundedCornerShape(25.dp))
+                                } else {
+                                    Modifier.background(
+                                        Brush.horizontalGradient(listOf(Purple500, Purple600)),
+                                        RoundedCornerShape(25.dp)
+                                    )
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Select", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSelectionOptionRow(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .border(1.dp, if (selected) Purple500 else Gray400, RoundedCornerShape(9.dp))
+            .background(if (selected) Purple25 else Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            color = Gray900,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (selected) Purple500 else Color.White)
+                .border(if (selected) 0.dp else 1.dp, if (selected) Purple500 else Gray400, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Text("✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
