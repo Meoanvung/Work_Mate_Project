@@ -58,65 +58,14 @@ import com.example.tempapp.ui.theme.Success50
 import com.example.tempapp.ui.theme.Success500
 import com.example.tempapp.ui.theme.Success600
 
-private enum class TaskFilter(val label: String, val count: Int) {
-    All("All", 3),
-    InProgress("In Progress", 2),
-    Finish("Finish", 2)
-}
-
-private enum class TaskStage {
-    ToDo,
-    InProgress,
-    Done
-}
-
-private data class TaskItem(
-    val title: String,
-    val stage: TaskStage,
-    val priority: String,
-    val deadline: String,
-    val comments: Int,
-    val participantLabels: List<String>
-)
-
-private val taskItems = listOf(
-    TaskItem(
-        title = "Wiring Dashboard Analytics",
-        stage = TaskStage.InProgress,
-        priority = "High",
-        deadline = "27 Sept",
-        comments = 2,
-        participantLabels = listOf("JD", "AM", "LS")
-    ),
-    TaskItem(
-        title = "API Dashboard Analytics Integration",
-        stage = TaskStage.InProgress,
-        priority = "High",
-        deadline = "27 Sept",
-        comments = 2,
-        participantLabels = listOf("JD", "AM", "LS")
-    ),
-    TaskItem(
-        title = "Slicing Dashboard Analytics",
-        stage = TaskStage.Done,
-        priority = "High",
-        deadline = "27 Sept",
-        comments = 2,
-        participantLabels = listOf("JD", "AM", "LS")
-    ),
-    TaskItem(
-        title = "Mobile App Design System",
-        stage = TaskStage.ToDo,
-        priority = "Medium",
-        deadline = "28 Sept",
-        comments = 5,
-        participantLabels = listOf("AR", "MH")
-    )
-)
-
 @Composable
-fun TaskOverviewScreen(onCreateTask: () -> Unit) {
-    var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
+fun TaskOverviewScreen(
+    tasks: List<TaskItem>,
+    selectedFilter: TaskFilter,
+    onFilterSelected: (TaskFilter) -> Unit,
+    onCreateTask: () -> Unit,
+    onTaskClick: (TaskItem) -> Unit
+) {
     var showBurnoutStatsScreen by rememberSaveable { mutableStateOf(false) }
 
     if (showBurnoutStatsScreen) {
@@ -124,13 +73,16 @@ fun TaskOverviewScreen(onCreateTask: () -> Unit) {
             onBackClick = { showBurnoutStatsScreen = false }
         )
     } else {
-        val visibleTasks = taskItems.filter { task ->
+        val visibleTasks = tasks.filter { task ->
             when (selectedFilter) {
-                TaskFilter.All -> true
+                TaskFilter.ToDo -> task.stage == TaskStage.ToDo
                 TaskFilter.InProgress -> task.stage == TaskStage.InProgress
                 TaskFilter.Finish -> task.stage == TaskStage.Done
             }
         }
+        val toDoCount = tasks.count { it.stage == TaskStage.ToDo }
+        val inProgressCount = tasks.count { it.stage == TaskStage.InProgress }
+        val doneCount = tasks.count { it.stage == TaskStage.Done }
 
         Box(
             modifier = Modifier
@@ -145,9 +97,9 @@ fun TaskOverviewScreen(onCreateTask: () -> Unit) {
             ) {
                 TaskHero()
                 TaskSummaryCard(
-                    toDoCount = 5,
-                    inProgressCount = 2,
-                    doneCount = 1,
+                    toDoCount = toDoCount,
+                    inProgressCount = inProgressCount,
+                    doneCount = doneCount,
                     modifier = Modifier
                         .padding(horizontal = 20.dp)
                         .offset(y = (-82).dp)
@@ -161,7 +113,8 @@ fun TaskOverviewScreen(onCreateTask: () -> Unit) {
                 )
                 TaskFilters(
                     selectedFilter = selectedFilter,
-                    onFilterSelected = { selectedFilter = it },
+                    tasks = tasks,
+                    onFilterSelected = onFilterSelected,
                     modifier = Modifier
                         .padding(horizontal = 20.dp)
                         .offset(y = (-50).dp)
@@ -172,7 +125,9 @@ fun TaskOverviewScreen(onCreateTask: () -> Unit) {
                         .offset(y = (-34).dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    visibleTasks.forEach { task -> TaskCard(task) }
+                    visibleTasks.forEach { task ->
+                        TaskCard(task = task, onClick = { onTaskClick(task) })
+                    }
                 }
             }
             CreateTaskButton(
@@ -427,6 +382,7 @@ private fun BurnoutStatsCard(
 @Composable
 private fun TaskFilters(
     selectedFilter: TaskFilter,
+    tasks: List<TaskItem>,
     onFilterSelected: (TaskFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -445,6 +401,11 @@ private fun TaskFilters(
         ) {
             TaskFilter.entries.forEach { filter ->
                 val isSelected = filter == selectedFilter
+                val count = when (filter) {
+                    TaskFilter.ToDo -> tasks.count { it.stage == TaskStage.ToDo }
+                    TaskFilter.InProgress -> tasks.count { it.stage == TaskStage.InProgress }
+                    TaskFilter.Finish -> tasks.count { it.stage == TaskStage.Done }
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -461,8 +422,7 @@ private fun TaskFilters(
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
-                    if (!isSelected || filter != TaskFilter.Finish) {
-                        Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .size(20.dp)
@@ -471,7 +431,7 @@ private fun TaskFilters(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = filter.count.toString(),
+                                text = count.toString(),
                                 color = if (isSelected) Color.White else Gray600,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -484,7 +444,6 @@ private fun TaskFilters(
                                 )
                             )
                         }
-                    }
                 }
             }
         }
@@ -492,9 +451,11 @@ private fun TaskFilters(
 }
 
 @Composable
-private fun TaskCard(task: TaskItem) {
+private fun TaskCard(task: TaskItem, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = Color.White
     ) {
@@ -533,42 +494,37 @@ private fun TaskCard(task: TaskItem) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Status Badge (Done vs In Progress)
-                if (task.stage == TaskStage.Done) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Success50)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(R.drawable.done),
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                colorFilter = ColorFilter.tint(Success600)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Done",
-                                fontSize = 11.sp,
-                                color = Success600,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Gray100)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
+                val statusLabel = when (task.stage) {
+                    TaskStage.ToDo -> "To Do"
+                    TaskStage.InProgress -> "In Progress"
+                    TaskStage.Done -> "Done"
+                }
+                val statusIcon = when (task.stage) {
+                    TaskStage.ToDo -> R.drawable.todo
+                    TaskStage.InProgress -> R.drawable.in_progress
+                    TaskStage.Done -> R.drawable.done
+                }
+                val statusBackground = if (task.stage == TaskStage.Done) Success50 else Gray100
+                val statusColor = if (task.stage == TaskStage.Done) Success600 else Gray700
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(statusBackground)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(statusIcon),
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            colorFilter = ColorFilter.tint(statusColor)
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "⚙ In Progress",
+                            text = statusLabel,
                             fontSize = 11.sp,
-                            color = Gray700,
-                            fontWeight = FontWeight.Medium
+                            color = statusColor,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -612,7 +568,13 @@ private fun TaskCard(task: TaskItem) {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(if (task.stage == TaskStage.Done) 1.0f else 0.65f)
+                        .fillMaxWidth(
+                            when (task.stage) {
+                                TaskStage.ToDo -> 0f
+                                TaskStage.InProgress -> 0.65f
+                                TaskStage.Done -> 1f
+                            }
+                        )
                         .height(4.dp)
                         .clip(CircleShape)
                         .background(Purple600)
@@ -627,19 +589,20 @@ private fun TaskCard(task: TaskItem) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Overlapping Avatars
+                // Overlapping avatars for assigned members.
                 Row {
-                    listOf(Purple300, Purple400, Purple500).forEachIndexed { idx, color ->
+                    task.participantLabels.take(3).forEachIndexed { index, label ->
+                        val color = listOf(Purple300, Purple400, Purple500)[index]
                         Box(
                             modifier = Modifier
-                                .offset(x = (-idx * 6).dp)
+                                .offset(x = (-index * 6).dp)
                                 .size(24.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .border(1.5.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("👤", fontSize = 10.sp)
+                            Text(label.take(2), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
