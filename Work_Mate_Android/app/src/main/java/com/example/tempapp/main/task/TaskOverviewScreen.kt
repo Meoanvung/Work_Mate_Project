@@ -115,7 +115,7 @@ private val taskItems = listOf(
 )
 
 @Composable
-fun TaskOverviewScreen() {
+fun TaskOverviewScreen(onCreateTask: () -> Unit) {
     var selectedFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
     var showBurnoutStatsScreen by rememberSaveable { mutableStateOf(false) }
 
@@ -177,7 +177,7 @@ fun TaskOverviewScreen() {
             }
             CreateTaskButton(
                 modifier = Modifier.align(Alignment.BottomCenter),
-                onClick = {}
+                onClick = onCreateTask
             )
         }
     }

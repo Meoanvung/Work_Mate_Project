@@ -59,6 +59,7 @@ import com.example.tempapp.main.attendant.SelfiePreviewScreen
 import com.example.tempapp.main.navigation.MainBottomNavigation
 import com.example.tempapp.main.navigation.MainDestination
 import com.example.tempapp.main.profile.ProfileActivity
+import com.example.tempapp.main.task.CreateTaskScreen
 import com.example.tempapp.main.task.TaskOverviewScreen
 import com.example.tempapp.ui.theme.Gray200
 import com.example.tempapp.ui.theme.Gray400
@@ -77,6 +78,11 @@ private enum class AttendancePage {
     SelfiePreview,
     ClockInDetail,
     AttendantDetail
+}
+
+private enum class TaskPage {
+    Overview,
+    Create
 }
 
 @Composable
@@ -98,6 +104,7 @@ fun HomeScreen(
     var showClockOutSuccess by rememberSaveable { mutableStateOf(false) }
     var showHistoryExportSuccess by rememberSaveable { mutableStateOf(false) }
     var attendancePage by rememberSaveable { mutableStateOf(AttendancePage.Overview) }
+    var taskPage by rememberSaveable { mutableStateOf(TaskPage.Overview) }
 
     BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess) {
         if (showClockOutSuccess) {
@@ -108,6 +115,8 @@ fun HomeScreen(
             showHistoryExportSuccess = false
         } else if (showClockInSuccess) {
             showClockInSuccess = false
+        } else if (selectedDestination == MainDestination.Task && taskPage == TaskPage.Create) {
+            taskPage = TaskPage.Overview
         } else if (selectedDestination == MainDestination.Calendar) {
             attendancePage = when (attendancePage) {
                 AttendancePage.AttendantDetail -> AttendancePage.Overview
@@ -175,7 +184,16 @@ fun HomeScreen(
                         )
                     }
 
-                    MainDestination.Task -> TaskOverviewScreen()
+                    MainDestination.Task -> when (taskPage) {
+                        TaskPage.Overview -> TaskOverviewScreen(
+                            onCreateTask = { taskPage = TaskPage.Create }
+                        )
+
+                        TaskPage.Create -> CreateTaskScreen(
+                            onBackClick = { taskPage = TaskPage.Overview },
+                            onCreateTask = { taskPage = TaskPage.Overview }
+                        )
+                    }
 
                     MainDestination.Home -> HomeContent(
                         onMessagesClick = onMessagesClick,
@@ -184,11 +202,15 @@ fun HomeScreen(
                     )
                 }
             }
-            if (selectedDestination != MainDestination.Calendar || attendancePage == AttendancePage.Overview) {
+            if (
+                (selectedDestination != MainDestination.Calendar || attendancePage == AttendancePage.Overview) &&
+                (selectedDestination != MainDestination.Task || taskPage == TaskPage.Overview)
+            ) {
                 MainBottomNavigation(
                     selectedDestination = selectedDestination,
                     onDestinationSelected = { destination ->
                         attendancePage = AttendancePage.Overview
+                        taskPage = TaskPage.Overview
                         selectedDestination = destination
                     }
                 )
