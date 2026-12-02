@@ -57,6 +57,9 @@ import com.example.tempapp.main.attendant.AttendantScreen
 import com.example.tempapp.main.attendant.ClockInAreaScreen
 import com.example.tempapp.main.attendant.ClockInDetailScreen
 import com.example.tempapp.main.attendant.SelfiePreviewScreen
+import com.example.tempapp.main.leave.LeaveFilter
+import com.example.tempapp.main.leave.LeaveSummaryScreen
+import com.example.tempapp.main.leave.seedLeaveRequests
 import com.example.tempapp.main.navigation.MainBottomNavigation
 import com.example.tempapp.main.navigation.MainDestination
 import com.example.tempapp.main.profile.ProfileActivity
@@ -117,6 +120,8 @@ fun HomeScreen(
     var tasks by remember { mutableStateOf(seedTaskItems) }
     var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
     var selectedTaskFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
+    var selectedLeaveFilter by rememberSaveable { mutableStateOf(LeaveFilter.Review) }
+    val leaveRequests = remember { seedLeaveRequests }
     var pendingTaskDraft by remember { mutableStateOf<CreateTaskDraft?>(null) }
     var showTaskCreateConfirmation by rememberSaveable { mutableStateOf(false) }
     var showTaskCreateSuccess by rememberSaveable { mutableStateOf(false) }
@@ -250,6 +255,13 @@ fun HomeScreen(
                             taskPage = TaskPage.Overview
                         }
                     }
+
+                    MainDestination.Leave -> LeaveSummaryScreen(
+                        leaveRequests = leaveRequests,
+                        selectedFilter = selectedLeaveFilter,
+                        onFilterSelected = { selectedLeaveFilter = it },
+                        onSubmitLeave = { }
+                    )
 
                     MainDestination.Home -> HomeContent(
                         onMessagesClick = onMessagesClick,
