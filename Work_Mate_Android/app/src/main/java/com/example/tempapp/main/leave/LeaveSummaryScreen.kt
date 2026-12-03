@@ -313,9 +313,16 @@ private fun LeaveEmptyState(filter: LeaveFilter, modifier: Modifier = Modifier) 
 
 @Composable
 private fun LeaveTicketCard(request: LeaveRequest) {
-    val isApproved = request.status == LeaveStatus.Approved
-    val statusColor = if (isApproved) Success600 else Error600
-    val statusBackground = if (isApproved) Success50 else Error50
+    val statusColor = when (request.status) {
+        LeaveStatus.Review -> Purple500
+        LeaveStatus.Approved -> Success600
+        LeaveStatus.Rejected -> Error600
+    }
+    val statusBackground = when (request.status) {
+        LeaveStatus.Review -> Purple100
+        LeaveStatus.Approved -> Success50
+        LeaveStatus.Rejected -> Error50
+    }
 
     Column(
         modifier = Modifier
@@ -326,7 +333,9 @@ private fun LeaveTicketCard(request: LeaveRequest) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
-                painter = painterResource(R.drawable.calendar),
+                painter = painterResource(
+                    if (request.status == LeaveStatus.Review) R.drawable.star else R.drawable.calendar
+                ),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 colorFilter = ColorFilter.tint(Purple500)
@@ -350,50 +359,62 @@ private fun LeaveTicketCard(request: LeaveRequest) {
                 .border(BorderStroke(1.dp, Gray200), RoundedCornerShape(9.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp)
         ) {
-            TicketDetail("Leave Date", request.leavePeriodLabel, Modifier.weight(1.4f))
-            TicketDetail("Total Leave", request.durationLabel, Modifier.weight(0.78f))
-        }
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = Gray200)
-        Spacer(Modifier.height(11.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DecisionIcon(status = request.status, color = statusColor, background = statusBackground)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                request.decisionDateLabel,
-                modifier = Modifier.weight(1f),
-                color = statusColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+            TicketDetail("Leave Date", request.leavePeriodLabel, Modifier.weight(1f))
+            TicketDetail(
+                "Total Leave",
+                request.durationLabel,
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.End
             )
-            Text("By", color = Gray600, fontSize = 12.sp)
-            Spacer(Modifier.width(5.dp))
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(Purple100),
-                contentAlignment = Alignment.Center
+        }
+        if (request.status != LeaveStatus.Review) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Gray200)
+            Spacer(Modifier.height(11.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(R.drawable.person),
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    colorFilter = ColorFilter.tint(Purple500)
+                DecisionIcon(status = request.status, color = statusColor, background = statusBackground)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    request.decisionDateLabel.orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    color = statusColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
+                Text("By", color = Gray600, fontSize = 12.sp)
+                Spacer(Modifier.width(5.dp))
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Purple100),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.person),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        colorFilter = ColorFilter.tint(Purple500)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(request.decidedBy.orEmpty(), color = Gray900, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
-            Spacer(Modifier.width(4.dp))
-            Text(request.decidedBy, color = Gray900, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun TicketDetail(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
+private fun TicketDetail(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start
+) {
+    Column(modifier = modifier, horizontalAlignment = horizontalAlignment) {
         Text(label, color = Gray500, fontSize = 11.sp)
         Spacer(Modifier.height(4.dp))
         Text(value, color = Gray900, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -422,15 +443,22 @@ private fun DecisionIcon(
     background: Color,
     iconSize: androidx.compose.ui.unit.Dp = 15.dp
 ) {
-    if (status == LeaveStatus.Approved) {
-        Image(
+    when (status) {
+        LeaveStatus.Review -> Image(
+            painter = painterResource(R.drawable.star),
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            colorFilter = ColorFilter.tint(color)
+        )
+
+        LeaveStatus.Approved -> Image(
             painter = painterResource(R.drawable.done),
             contentDescription = null,
             modifier = Modifier.size(iconSize),
             colorFilter = ColorFilter.tint(color)
         )
-    } else {
-        Canvas(
+
+        LeaveStatus.Rejected -> Canvas(
             modifier = Modifier
                 .size(iconSize)
                 .clip(CircleShape)

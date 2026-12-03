@@ -57,7 +57,11 @@ import com.example.tempapp.main.attendant.AttendantScreen
 import com.example.tempapp.main.attendant.ClockInAreaScreen
 import com.example.tempapp.main.attendant.ClockInDetailScreen
 import com.example.tempapp.main.attendant.SelfiePreviewScreen
+import com.example.tempapp.main.leave.LeaveDraft
 import com.example.tempapp.main.leave.LeaveFilter
+import com.example.tempapp.main.leave.LeaveRequest
+import com.example.tempapp.main.leave.LeaveStatus
+import com.example.tempapp.main.leave.LeaveSubmissionScreen
 import com.example.tempapp.main.leave.LeaveSummaryScreen
 import com.example.tempapp.main.leave.seedLeaveRequests
 import com.example.tempapp.main.navigation.MainBottomNavigation
@@ -97,6 +101,11 @@ private enum class TaskPage {
     Detail
 }
 
+private enum class LeavePage {
+    Summary,
+    Submit
+}
+
 @Composable
 fun HomeScreen(
     showWelcomeInitially: Boolean,
@@ -120,14 +129,23 @@ fun HomeScreen(
     var tasks by remember { mutableStateOf(seedTaskItems) }
     var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
     var selectedTaskFilter by rememberSaveable { mutableStateOf(TaskFilter.InProgress) }
+    var leavePage by rememberSaveable { mutableStateOf(LeavePage.Summary) }
     var selectedLeaveFilter by rememberSaveable { mutableStateOf(LeaveFilter.Review) }
-    val leaveRequests = remember { seedLeaveRequests }
+    var leaveRequests by remember { mutableStateOf(seedLeaveRequests) }
+    var pendingLeaveDraft by remember { mutableStateOf<LeaveDraft?>(null) }
+    var showLeaveConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showLeaveSuccess by rememberSaveable { mutableStateOf(false) }
     var pendingTaskDraft by remember { mutableStateOf<CreateTaskDraft?>(null) }
     var showTaskCreateConfirmation by rememberSaveable { mutableStateOf(false) }
     var showTaskCreateSuccess by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess) {
-        if (showTaskCreateSuccess) {
+    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess) {
+        if (showLeaveSuccess) {
+            showLeaveSuccess = false
+            leavePage = LeavePage.Summary
+        } else if (showLeaveConfirmation) {
+            showLeaveConfirmation = false
+        } else if (showTaskCreateSuccess) {
             showTaskCreateSuccess = false
             taskPage = TaskPage.Overview
         } else if (showTaskCreateConfirmation) {
@@ -146,6 +164,8 @@ fun HomeScreen(
             taskPage = TaskPage.Overview
         } else if (selectedDestination == MainDestination.Task && taskPage == TaskPage.Create) {
             taskPage = TaskPage.Overview
+        } else if (selectedDestination == MainDestination.Leave && leavePage == LeavePage.Submit) {
+            leavePage = LeavePage.Summary
         } else if (selectedDestination == MainDestination.Calendar) {
             attendancePage = when (attendancePage) {
                 AttendancePage.AttendantDetail -> AttendancePage.Overview
@@ -170,7 +190,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess) Modifier.blur(7.dp) else Modifier)
+                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess) Modifier.blur(7.dp) else Modifier)
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedDestination) {
@@ -256,12 +276,22 @@ fun HomeScreen(
                         }
                     }
 
-                    MainDestination.Leave -> LeaveSummaryScreen(
-                        leaveRequests = leaveRequests,
-                        selectedFilter = selectedLeaveFilter,
-                        onFilterSelected = { selectedLeaveFilter = it },
-                        onSubmitLeave = { }
-                    )
+                    MainDestination.Leave -> when (leavePage) {
+                        LeavePage.Summary -> LeaveSummaryScreen(
+                            leaveRequests = leaveRequests,
+                            selectedFilter = selectedLeaveFilter,
+                            onFilterSelected = { selectedLeaveFilter = it },
+                            onSubmitLeave = { leavePage = LeavePage.Submit }
+                        )
+
+                        LeavePage.Submit -> LeaveSubmissionScreen(
+                            onBackClick = { leavePage = LeavePage.Summary },
+                            onSubmitDraft = { draft ->
+                                pendingLeaveDraft = draft
+                                showLeaveConfirmation = true
+                            }
+                        )
+                    }
 
                     MainDestination.Home -> HomeContent(
                         onMessagesClick = onMessagesClick,
@@ -272,13 +302,15 @@ fun HomeScreen(
             }
             if (
                 (selectedDestination != MainDestination.Calendar || attendancePage == AttendancePage.Overview) &&
-                (selectedDestination != MainDestination.Task || taskPage == TaskPage.Overview)
+                (selectedDestination != MainDestination.Task || taskPage == TaskPage.Overview) &&
+                (selectedDestination != MainDestination.Leave || leavePage == LeavePage.Summary)
             ) {
                 MainBottomNavigation(
                     selectedDestination = selectedDestination,
                     onDestinationSelected = { destination ->
                         attendancePage = AttendancePage.Overview
                         taskPage = TaskPage.Overview
+                        leavePage = LeavePage.Summary
                         selectedTask = null
                         selectedDestination = destination
                     }
@@ -287,6 +319,42 @@ fun HomeScreen(
         }
 
         when {
+            showLeaveSuccess -> LeaveSubmittedSuccessBottomSheet(
+                onDismiss = {
+                    showLeaveSuccess = false
+                    leavePage = LeavePage.Summary
+                },
+                onViewExpenseHistory = {
+                    showLeaveSuccess = false
+                    leavePage = LeavePage.Summary
+                    selectedLeaveFilter = LeaveFilter.Review
+                }
+            )
+
+            showLeaveConfirmation -> LeaveSubmitConfirmationBottomSheet(
+                onDismiss = { showLeaveConfirmation = false },
+                onConfirm = {
+                    pendingLeaveDraft?.let { draft ->
+                        leaveRequests = listOf(
+                            LeaveRequest(
+                                id = "leave-review-${System.currentTimeMillis()}",
+                                submittedDateLabel = "03 December 2026",
+                                leavePeriodLabel = draft.leavePeriodLabel,
+                                durationLabel = draft.durationLabel,
+                                status = LeaveStatus.Review,
+                                category = draft.category,
+                                delegation = draft.delegation,
+                                emergencyContact = "${draft.contactCountry} ${draft.emergencyContact}",
+                                description = draft.description
+                            )
+                        ) + leaveRequests
+                    }
+                    pendingLeaveDraft = null
+                    showLeaveConfirmation = false
+                    showLeaveSuccess = true
+                }
+            )
+
             showTaskCreateSuccess -> TaskCreatedSuccessBottomSheet(
                 onDismiss = {
                     showTaskCreateSuccess = false
@@ -369,6 +437,86 @@ fun HomeScreen(
                 },
                 onDismiss = { showWelcome = false }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LeaveSubmitConfirmationBottomSheet(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.star)
+            Spacer(Modifier.height(22.dp))
+            Text("Submit Leave", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Please review your leave information before submitting it for approval.",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(26.dp))
+            HomeGradientButton(text = "Yes, Submit", onClick = onConfirm, labelFontSize = 15.sp)
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(25.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Purple500),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Purple500)
+            ) { Text("No, Let me check", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LeaveSubmittedSuccessBottomSheet(
+    onDismiss: () -> Unit,
+    onViewExpenseHistory: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.done)
+            Spacer(Modifier.height(22.dp))
+            Text("Leave Submitted!", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Your leave request has been submitted successfully and is waiting for review.",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(28.dp))
+            HomeGradientButton(text = "View Expense History", onClick = onViewExpenseHistory, labelFontSize = 15.sp)
         }
     }
 }

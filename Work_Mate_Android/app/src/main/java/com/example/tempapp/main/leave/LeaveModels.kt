@@ -6,14 +6,28 @@ enum class LeaveStatus(val filter: LeaveFilter) {
     Rejected(LeaveFilter.Rejected)
 }
 
+data class LeaveDraft(
+    val category: String,
+    val leavePeriodLabel: String,
+    val durationLabel: String,
+    val delegation: String,
+    val contactCountry: String,
+    val emergencyContact: String,
+    val description: String
+)
+
 data class LeaveRequest(
     val id: String,
     val submittedDateLabel: String,
     val leavePeriodLabel: String,
     val durationLabel: String,
     val status: LeaveStatus,
-    val decisionDateLabel: String,
-    val decidedBy: String
+    val decisionDateLabel: String? = null,
+    val decidedBy: String? = null,
+    val category: String = "",
+    val delegation: String = "",
+    val emergencyContact: String = "",
+    val description: String = ""
 )
 
 val seedLeaveRequests = listOf(
