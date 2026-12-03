@@ -29,7 +29,8 @@ enum class MainDestination {
     Home,
     Calendar,
     Task,
-    Leave
+    Leave,
+    Expense
 }
 
 private data class MainNavItem(
@@ -49,7 +50,7 @@ fun MainBottomNavigation(
         MainNavItem(MainDestination.Calendar, "Calendar", R.drawable.calendar, R.drawable.calendar_fill),
         MainNavItem(MainDestination.Task, "Task", R.drawable.task, R.drawable.task_fill),
         MainNavItem(MainDestination.Leave, "Leave", R.drawable.leave, R.drawable.leave_fill),
-        MainNavItem(null, "Expense", R.drawable.expense, R.drawable.expense_fill)
+        MainNavItem(MainDestination.Expense, "Expense", R.drawable.expense, R.drawable.expense_fill)
     )
 
     Row(
