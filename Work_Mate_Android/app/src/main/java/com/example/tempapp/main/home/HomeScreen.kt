@@ -57,7 +57,11 @@ import com.example.tempapp.main.attendant.AttendantScreen
 import com.example.tempapp.main.attendant.ClockInAreaScreen
 import com.example.tempapp.main.attendant.ClockInDetailScreen
 import com.example.tempapp.main.attendant.SelfiePreviewScreen
+import com.example.tempapp.main.expense.ExpenseDraft
 import com.example.tempapp.main.expense.ExpenseFilter
+import com.example.tempapp.main.expense.ExpenseRequest
+import com.example.tempapp.main.expense.ExpenseStatus
+import com.example.tempapp.main.expense.ExpenseSubmissionScreen
 import com.example.tempapp.main.expense.ExpenseSummaryScreen
 import com.example.tempapp.main.expense.seedExpenseRequests
 import com.example.tempapp.main.leave.LeaveDraft
@@ -109,6 +113,11 @@ private enum class LeavePage {
     Submit
 }
 
+private enum class ExpensePage {
+    Summary,
+    Submit
+}
+
 @Composable
 fun HomeScreen(
     showWelcomeInitially: Boolean,
@@ -138,14 +147,24 @@ fun HomeScreen(
     var pendingLeaveDraft by remember { mutableStateOf<LeaveDraft?>(null) }
     var showLeaveConfirmation by rememberSaveable { mutableStateOf(false) }
     var showLeaveSuccess by rememberSaveable { mutableStateOf(false) }
+    var expensePage by rememberSaveable { mutableStateOf(ExpensePage.Summary) }
     var selectedExpenseFilter by rememberSaveable { mutableStateOf(ExpenseFilter.Review) }
-    val expenseRequests = remember { seedExpenseRequests }
+    var expenseRequests by remember { mutableStateOf(seedExpenseRequests) }
+    var pendingExpenseDraft by remember { mutableStateOf<ExpenseDraft?>(null) }
+    var showExpenseConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showExpenseSuccess by rememberSaveable { mutableStateOf(false) }
     var pendingTaskDraft by remember { mutableStateOf<CreateTaskDraft?>(null) }
     var showTaskCreateConfirmation by rememberSaveable { mutableStateOf(false) }
     var showTaskCreateSuccess by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess) {
-        if (showLeaveSuccess) {
+    BackHandler(enabled = selectedDestination != MainDestination.Home || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess || showExpenseConfirmation || showExpenseSuccess) {
+        if (showExpenseSuccess) {
+            showExpenseSuccess = false
+            expensePage = ExpensePage.Summary
+            selectedExpenseFilter = ExpenseFilter.Review
+        } else if (showExpenseConfirmation) {
+            showExpenseConfirmation = false
+        } else if (showLeaveSuccess) {
             showLeaveSuccess = false
             leavePage = LeavePage.Summary
         } else if (showLeaveConfirmation) {
@@ -171,6 +190,8 @@ fun HomeScreen(
             taskPage = TaskPage.Overview
         } else if (selectedDestination == MainDestination.Leave && leavePage == LeavePage.Submit) {
             leavePage = LeavePage.Summary
+        } else if (selectedDestination == MainDestination.Expense && expensePage == ExpensePage.Submit) {
+            expensePage = ExpensePage.Summary
         } else if (selectedDestination == MainDestination.Calendar) {
             attendancePage = when (attendancePage) {
                 AttendancePage.AttendantDetail -> AttendancePage.Overview
@@ -195,7 +216,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess) Modifier.blur(7.dp) else Modifier)
+                .then(if (showWelcome || showClockInSuccess || showClockOutConfirmation || showClockOutSuccess || showHistoryExportSuccess || showTaskCreateConfirmation || showTaskCreateSuccess || showLeaveConfirmation || showLeaveSuccess || showExpenseConfirmation || showExpenseSuccess) Modifier.blur(7.dp) else Modifier)
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedDestination) {
@@ -298,11 +319,22 @@ fun HomeScreen(
                         )
                     }
 
-                    MainDestination.Expense -> ExpenseSummaryScreen(
-                        expenseRequests = expenseRequests,
-                        selectedFilter = selectedExpenseFilter,
-                        onFilterSelected = { selectedExpenseFilter = it }
-                    )
+                    MainDestination.Expense -> when (expensePage) {
+                        ExpensePage.Summary -> ExpenseSummaryScreen(
+                            expenseRequests = expenseRequests,
+                            selectedFilter = selectedExpenseFilter,
+                            onFilterSelected = { selectedExpenseFilter = it },
+                            onSubmitExpense = { expensePage = ExpensePage.Submit }
+                        )
+
+                        ExpensePage.Submit -> ExpenseSubmissionScreen(
+                            onBackClick = { expensePage = ExpensePage.Summary },
+                            onSubmitDraft = { draft ->
+                                pendingExpenseDraft = draft
+                                showExpenseConfirmation = true
+                            }
+                        )
+                    }
 
                     MainDestination.Home -> HomeContent(
                         onMessagesClick = onMessagesClick,
@@ -314,7 +346,8 @@ fun HomeScreen(
             if (
                 (selectedDestination != MainDestination.Calendar || attendancePage == AttendancePage.Overview) &&
                 (selectedDestination != MainDestination.Task || taskPage == TaskPage.Overview) &&
-                (selectedDestination != MainDestination.Leave || leavePage == LeavePage.Summary)
+                (selectedDestination != MainDestination.Leave || leavePage == LeavePage.Summary) &&
+                (selectedDestination != MainDestination.Expense || expensePage == ExpensePage.Summary)
             ) {
                 MainBottomNavigation(
                     selectedDestination = selectedDestination,
@@ -322,6 +355,7 @@ fun HomeScreen(
                         attendancePage = AttendancePage.Overview
                         taskPage = TaskPage.Overview
                         leavePage = LeavePage.Summary
+                        expensePage = ExpensePage.Summary
                         selectedExpenseFilter = ExpenseFilter.Review
                         selectedTask = null
                         selectedDestination = destination
@@ -331,6 +365,42 @@ fun HomeScreen(
         }
 
         when {
+            showExpenseSuccess -> ExpenseSubmittedSuccessBottomSheet(
+                onDismiss = {
+                    showExpenseSuccess = false
+                    expensePage = ExpensePage.Summary
+                    selectedExpenseFilter = ExpenseFilter.Review
+                },
+                onViewExpenseHistory = {
+                    showExpenseSuccess = false
+                    expensePage = ExpensePage.Summary
+                    selectedExpenseFilter = ExpenseFilter.Review
+                }
+            )
+
+            showExpenseConfirmation -> ExpenseSubmitConfirmationBottomSheet(
+                onDismiss = { showExpenseConfirmation = false },
+                onConfirm = {
+                    pendingExpenseDraft?.let { draft ->
+                        expenseRequests = listOf(
+                            ExpenseRequest(
+                                id = "expense-review-${System.currentTimeMillis()}",
+                                submittedDateLabel = "03 December 2026",
+                                typeLabel = draft.category,
+                                totalExpenseLabel = draft.amountLabel,
+                                status = ExpenseStatus.Review,
+                                transactionDateLabel = draft.transactionDateLabel,
+                                description = draft.description,
+                                receiptUri = draft.receiptUri
+                            )
+                        ) + expenseRequests
+                    }
+                    pendingExpenseDraft = null
+                    showExpenseConfirmation = false
+                    showExpenseSuccess = true
+                }
+            )
+
             showLeaveSuccess -> LeaveSubmittedSuccessBottomSheet(
                 onDismiss = {
                     showLeaveSuccess = false
@@ -449,6 +519,86 @@ fun HomeScreen(
                 },
                 onDismiss = { showWelcome = false }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpenseSubmitConfirmationBottomSheet(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.expense)
+            Spacer(Modifier.height(22.dp))
+            Text("Ready to Submit?", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Double-check your expense details to ensure everything is correct. Do you want to proceed?",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(26.dp))
+            HomeGradientButton(text = "Yes, Submit", onClick = onConfirm, labelFontSize = 15.sp)
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(25.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Purple500),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Purple500)
+            ) { Text("No, Let me check", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpenseSubmittedSuccessBottomSheet(
+    onDismiss: () -> Unit,
+    onViewExpenseHistory: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = .52f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TaskSheetIconTile(R.drawable.done)
+            Spacer(Modifier.height(22.dp))
+            Text("Expense Submitted!", color = Gray900, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Your expense report is in! You’ll receive your reimbursement with your payroll.",
+                color = Gray600,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(28.dp))
+            HomeGradientButton(text = "View Expense History", onClick = onViewExpenseHistory, labelFontSize = 15.sp)
         }
     }
 }

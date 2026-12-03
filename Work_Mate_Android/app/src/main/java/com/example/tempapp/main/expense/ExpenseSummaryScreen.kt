@@ -65,7 +65,8 @@ import com.example.tempapp.ui.theme.Success600
 fun ExpenseSummaryScreen(
     expenseRequests: List<ExpenseRequest>,
     selectedFilter: ExpenseFilter,
-    onFilterSelected: (ExpenseFilter) -> Unit
+    onFilterSelected: (ExpenseFilter) -> Unit,
+    onSubmitExpense: () -> Unit
 ) {
     val visibleRequests = expenseRequests.filter { it.status.filter == selectedFilter }
     val counts = ExpenseFilter.entries.associateWith { filter ->
@@ -95,7 +96,10 @@ fun ExpenseSummaryScreen(
                 modifier = Modifier.padding(horizontal = 14.dp).offset(y = (-36).dp)
             )
         }
-        SubmitExpenseButton(modifier = Modifier.align(Alignment.BottomCenter))
+        SubmitExpenseButton(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            onClick = onSubmitExpense
+        )
     }
 }
 
@@ -382,8 +386,18 @@ private fun ExpenseEmptyState(filter: ExpenseFilter, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun SubmitExpenseButton(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+private fun SubmitExpenseButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp)).background(Brush.horizontalGradient(listOf(Purple500, Purple600))),
             contentAlignment = Alignment.Center
