@@ -57,6 +57,9 @@ import com.example.tempapp.main.attendant.AttendantScreen
 import com.example.tempapp.main.attendant.ClockInAreaScreen
 import com.example.tempapp.main.attendant.ClockInDetailScreen
 import com.example.tempapp.main.attendant.SelfiePreviewScreen
+import com.example.tempapp.main.expense.ExpenseFilter
+import com.example.tempapp.main.expense.ExpenseSummaryScreen
+import com.example.tempapp.main.expense.seedExpenseRequests
 import com.example.tempapp.main.leave.LeaveDraft
 import com.example.tempapp.main.leave.LeaveFilter
 import com.example.tempapp.main.leave.LeaveRequest
@@ -135,6 +138,8 @@ fun HomeScreen(
     var pendingLeaveDraft by remember { mutableStateOf<LeaveDraft?>(null) }
     var showLeaveConfirmation by rememberSaveable { mutableStateOf(false) }
     var showLeaveSuccess by rememberSaveable { mutableStateOf(false) }
+    var selectedExpenseFilter by rememberSaveable { mutableStateOf(ExpenseFilter.Review) }
+    val expenseRequests = remember { seedExpenseRequests }
     var pendingTaskDraft by remember { mutableStateOf<CreateTaskDraft?>(null) }
     var showTaskCreateConfirmation by rememberSaveable { mutableStateOf(false) }
     var showTaskCreateSuccess by rememberSaveable { mutableStateOf(false) }
@@ -293,6 +298,12 @@ fun HomeScreen(
                         )
                     }
 
+                    MainDestination.Expense -> ExpenseSummaryScreen(
+                        expenseRequests = expenseRequests,
+                        selectedFilter = selectedExpenseFilter,
+                        onFilterSelected = { selectedExpenseFilter = it }
+                    )
+
                     MainDestination.Home -> HomeContent(
                         onMessagesClick = onMessagesClick,
                         onNotificationsClick = onNotificationsClick,
@@ -311,6 +322,7 @@ fun HomeScreen(
                         attendancePage = AttendancePage.Overview
                         taskPage = TaskPage.Overview
                         leavePage = LeavePage.Summary
+                        selectedExpenseFilter = ExpenseFilter.Review
                         selectedTask = null
                         selectedDestination = destination
                     }
