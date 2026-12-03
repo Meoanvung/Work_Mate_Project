@@ -19,7 +19,18 @@ data class ExpenseRequest(
     val totalExpenseLabel: String,
     val status: ExpenseStatus,
     val decisionLabel: String? = null,
-    val decidedBy: String? = null
+    val decidedBy: String? = null,
+    val transactionDateLabel: String = "",
+    val description: String = "",
+    val receiptUri: String? = null
+)
+
+data class ExpenseDraft(
+    val receiptUri: String,
+    val category: String,
+    val transactionDateLabel: String,
+    val amountLabel: String,
+    val description: String
 )
 
 val seedExpenseRequests = listOf(
