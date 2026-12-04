@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,10 +46,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tempapp.R
@@ -117,6 +120,49 @@ private enum class ExpensePage {
     Summary,
     Submit
 }
+
+private data class HomeMeeting(
+    val title: String,
+    val timeLabel: String,
+    val participantInitials: List<String>,
+    val extraParticipants: Int = 0
+)
+
+private data class HomeTaskSummary(
+    val title: String,
+    val stageLabel: String,
+    val priorityLabel: String,
+    val progress: Float,
+    val participantInitials: List<String>,
+    val dueLabel: String,
+    val commentCount: Int
+)
+
+private val seededHomeMeetings = listOf(
+    HomeMeeting(
+        title = "Townhall Meeting",
+        timeLabel = "01:30 AM - 02:00 AM",
+        participantInitials = listOf("AR", "JT", "LX"),
+        extraParticipants = 3
+    ),
+    HomeMeeting(
+        title = "Dashboard Report",
+        timeLabel = "01:30 AM - 02:00 AM",
+        participantInitials = listOf("TD", "EP", "JS")
+    )
+)
+
+private val seededHomeTasks = listOf(
+    HomeTaskSummary(
+        title = "Wiring Dashboard Analytics",
+        stageLabel = "In Progress",
+        priorityLabel = "High",
+        progress = .86f,
+        participantInitials = listOf("AR", "JT", "LX"),
+        dueLabel = "27 April",
+        commentCount = 2
+    )
+)
 
 @Composable
 fun HomeScreen(
@@ -794,7 +840,9 @@ private fun TaskSheetIconTile(iconRes: Int) {
 private fun HomeContent(
     onMessagesClick: () -> Unit,
     onNotificationsClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onProfileClick: () -> Unit,
+    meetings: List<HomeMeeting> = seededHomeMeetings,
+    tasks: List<HomeTaskSummary> = seededHomeTasks
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -815,28 +863,358 @@ private fun HomeContent(
                 .weight(1f)
                 .background(Purple25)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
         ) {
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             WorkSummaryCard()
             Spacer(modifier = Modifier.height(16.dp))
-            EmptyStateCard(
-                title = "Today Meeting",
-                subtitle = "Your schedule for the day",
-                message = "No Meeting Available",
-                description = "It looks like you don’t have any meetings scheduled at the moment.\nThis space will be updated as new meetings are added!",
-                illustration = { MeetingIllustration() }
-            )
+            if (meetings.isEmpty()) {
+                EmptyStateCard(
+                    title = "Today Meeting",
+                    subtitle = "Your schedule for the day",
+                    message = "No Meeting Available",
+                    description = "It looks like you don’t have any meetings scheduled at the moment.\nThis space will be updated as new meetings are added!",
+                    illustration = { MeetingIllustration() }
+                )
+            } else {
+                TodayMeetingSection(meetings)
+            }
             Spacer(modifier = Modifier.height(16.dp))
-            EmptyStateCard(
-                title = "Today Task",
-                subtitle = "The tasks assigned to you for today",
-                message = "No Tasks Assigned",
-                description = "It looks like you don’t have any tasks assigned right now. Don’t worry, this space will be updated as new tasks become available.",
-                illustration = { TaskIllustration() }
-            )
+            if (tasks.isEmpty()) {
+                EmptyStateCard(
+                    title = "Today Task",
+                    subtitle = "The tasks assigned to you for today",
+                    message = "No Tasks Assigned",
+                    description = "It looks like you don’t have any tasks assigned right now. Don’t worry, this space will be updated as new tasks become available.",
+                    illustration = { TaskIllustration() }
+                )
+            } else {
+                TodayTaskSection(tasks)
+            }
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+private fun TodayMeetingSection(meetings: List<HomeMeeting>) {
+    HomeSectionCard(
+        title = "Today Meeting",
+        subtitle = "Your schedule for the day",
+        count = meetings.size
+    ) {
+        meetings.forEachIndexed { index, meeting ->
+            if (index > 0) Spacer(Modifier.height(10.dp))
+            MeetingScheduleRow(meeting)
+        }
+    }
+}
+
+@Composable
+private fun TodayTaskSection(tasks: List<HomeTaskSummary>) {
+    HomeSectionCard(
+        title = "Today Task",
+        subtitle = "The tasks assigned to you for today",
+        count = tasks.size
+    ) {
+        tasks.forEachIndexed { index, task ->
+            if (index > 0) Spacer(Modifier.height(10.dp))
+            TodayTaskCard(task)
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionCard(
+    title: String,
+    subtitle: String,
+    count: Int,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White)
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, color = Gray900, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(7.dp))
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .background(Purple100, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = count.toString(),
+                    color = Purple600,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(subtitle, color = Gray500, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        content()
+    }
+}
+
+@Composable
+private fun MeetingScheduleRow(meeting: HomeMeeting) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(104.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Purple25)
+            .border(1.dp, Purple100, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(Purple600, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.meeting),
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = meeting.title,
+                modifier = Modifier.weight(1f),
+                color = Gray900,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.time),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(meeting.timeLabel, color = Gray500, fontSize = 11.sp)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            ParticipantStack(
+                initials = meeting.participantInitials,
+                extraParticipants = meeting.extraParticipants,
+                avatarSize = 26.dp,
+                textSize = 8.sp
+            )
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Purple600)
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Join Meet", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayTaskCard(task: HomeTaskSummary) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, Gray200, RoundedCornerShape(12.dp))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Purple600, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.thunder),
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = task.title,
+                modifier = Modifier.weight(1f),
+                color = Gray900,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            HomeTaskBadge(
+                label = task.stageLabel,
+                iconRes = R.drawable.in_progress,
+                background = Color(0xFFF2F4F7),
+                contentColor = Gray600
+            )
+            HomeTaskBadge(
+                label = task.priorityLabel,
+                iconRes = R.drawable.flag,
+                background = Color(0xFFF04438),
+                contentColor = Color.White
+            )
+        }
+        Spacer(Modifier.height(13.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(Gray200)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(task.progress.coerceIn(0f, 1f))
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(Purple600)
+            )
+        }
+        Spacer(Modifier.height(13.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            ParticipantStack(
+                initials = task.participantInitials,
+                avatarSize = 26.dp,
+                textSize = 9.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                HomeMetadataPill(
+                    iconRes = R.drawable.calendar,
+                    label = task.dueLabel
+                )
+                HomeMetadataPill(
+                    iconRes = R.drawable.message,
+                    label = task.commentCount.toString()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTaskBadge(
+    label: String,
+    iconRes: Int,
+    background: Color,
+    contentColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(11.dp),
+            colorFilter = ColorFilter.tint(contentColor)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = contentColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ParticipantStack(
+    initials: List<String>,
+    extraParticipants: Int = 0,
+    avatarSize: androidx.compose.ui.unit.Dp = 24.dp,
+    textSize: androidx.compose.ui.unit.TextUnit = 8.sp
+) {
+    Row {
+        initials.take(3).forEachIndexed { index, label ->
+            val avatarColor = listOf(Purple300, Purple500, Color(0xFF7F56D9))[index]
+            Box(
+                modifier = Modifier
+                    .offset(x = (-index * 6).dp)
+                    .size(avatarSize)
+                    .background(avatarColor, CircleShape)
+                    .border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(label.take(2), color = Color.White, fontSize = textSize, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (extraParticipants > 0) {
+            Box(
+                modifier = Modifier
+                    .offset(x = (-(initials.take(3).size) * 6).dp)
+                    .size(avatarSize)
+                    .background(Purple100, CircleShape)
+                    .border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "+$extraParticipants",
+                    color = Purple600,
+                    fontSize = textSize,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetadataPill(iconRes: Int, label: String) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, Gray200, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            colorFilter = ColorFilter.tint(Gray500)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = Gray600, fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -874,7 +1252,7 @@ private fun HomeHeader(
                     modifier = Modifier.size(19.dp)
                 )
             }
-            Text(text = "Tonald@work.com", color = Purple500, fontSize = 14.sp)
+            Text(text = "Junior Full Stack Developer", color = Purple500, fontSize = 14.sp)
         }
         HeaderAction(
             iconRes = R.drawable.message,
@@ -922,8 +1300,10 @@ private fun WorkSummaryCard() {
             .padding(20.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(.64f),
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(.64f)
+                .offset(y = 2.dp)
         ) {
             Text(text = "My Work Summary", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(5.dp))
